@@ -1,0 +1,47 @@
+name: Sync InfBlog Posts
+
+# 支持三种触发方式：
+# 1. repository_dispatch (实时)：在 InfBlog 发布新文章时向 GitHub 发一次 POST，10~20 秒内同步
+# 2. schedule (兜底)：每 2 小时自动拉取一次 https://infinitescope.site/feed.xml
+# 3. workflow_dispatch：在 Actions 页面随时手动触发
+
+on:
+  repository_dispatch:
+    types: [blog-published]
+  schedule:
+    - cron: "0 */2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-blog
+  cancel-in-progress: true
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Fetch latest InfBlog posts & repo stars
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python scripts/sync_blog.py
+
+      - name: Commit if updated
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add README.md
+          if git diff --cached --quiet; then
+            echo "Nothing changed."
+          else
+            git commit -m "chore(sync): update blog posts & repo stars"
+            git push
+          fi
